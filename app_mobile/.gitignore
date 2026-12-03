@@ -1,0 +1,21 @@
+﻿# Clés cryptographiques privées
+server_keys/
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Flutter / Dart
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# Fichiers locaux et secrets
+.env
+.env.*

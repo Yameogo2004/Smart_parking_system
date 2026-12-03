@@ -1,0 +1,299 @@
+﻿VERIFICATION DU FORMULAIRE DE RESERVATION
+
+================================================
+LIGNES 1 A 80
+================================================
+    1 : import 'dart:math' as math;
+    2 : 
+    3 : import 'package:flutter/material.dart';
+    4 : import 'package:geolocator/geolocator.dart';
+    5 : import 'package:intl/intl.dart';
+    6 : 
+    7 : import '../../../../core/routing/route_names.dart';
+    8 : import '../../../../core/theme/theme_extensions.dart';
+    9 : import '../../../../data/service/api_service.dart';
+   10 : import '../../../widgets/buttons/custom_button.dart';
+   11 : import '../../../widgets/fields/custom_text_field.dart';
+   12 : import 'reservation_history_screen.dart';
+   13 : 
+   14 : class ReservationFormScreen extends StatefulWidget {
+   15 :   const ReservationFormScreen({super.key});
+   16 : 
+   17 :   @override
+   18 :   State<ReservationFormScreen> createState() => _ReservationFormScreenState();
+   19 : }
+   20 : 
+   21 : class _ReservationFormScreenState extends State<ReservationFormScreen>
+   22 :     with SingleTickerProviderStateMixin {
+   23 :   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+   24 : 
+   25 :   final TextEditingController _nomController = TextEditingController();
+   26 :   final TextEditingController _prenomController = TextEditingController();
+   27 :   final TextEditingController _emailController = TextEditingController();
+   28 :   final TextEditingController _telephoneController = TextEditingController();
+   29 : 
+   30 :   final TextEditingController _plaqueController = TextEditingController();
+   31 :   final TextEditingController _modeleController = TextEditingController();
+   32 :   final TextEditingController _chargeController = TextEditingController();
+   33 : 
+   34 :   final ScrollController _scrollController = ScrollController();
+   35 : 
+   36 :   DateTime _dateDebut = DateTime.now().add(const Duration(hours: 1));
+   37 :   DateTime _dateFin = DateTime.now().add(const Duration(hours: 3));
+   38 :   double _chargeSupplementaire = 0;
+   39 :   bool _isLoading = false;
+   40 : 
+   41 :   Position? _currentPosition;
+   42 :   double _distanceParking = 0;
+   43 :   int _tempsTrajet = 0;
+   44 :   bool _isLoadingLocation = false;
+   45 : 
+   46 :   late AnimationController _animationController;
+   47 :   late Animation<double> _fadeAnimation;
+   48 : 
+   49 :   @override
+   50 :   void initState() {
+   51 :     super.initState();
+   52 :     _getCurrentLocation();
+   53 :     _prefillUserData();
+   54 : 
+   55 :     _animationController = AnimationController(
+   56 :       vsync: this,
+   57 :       duration: const Duration(milliseconds: 500),
+   58 :     )..forward();
+   59 : 
+   60 :     _fadeAnimation = CurvedAnimation(
+   61 :       parent: _animationController,
+   62 :       curve: Curves.easeIn,
+   63 :     );
+   64 :   }
+   65 : 
+   66 :   @override
+   67 :   void dispose() {
+   68 :     _nomController.dispose();
+   69 :     _prenomController.dispose();
+   70 :     _emailController.dispose();
+   71 :     _telephoneController.dispose();
+   72 :     _plaqueController.dispose();
+   73 :     _modeleController.dispose();
+   74 :     _chargeController.dispose();
+   75 :     _scrollController.dispose();
+   76 :     _animationController.dispose();
+   77 :     super.dispose();
+   78 :   }
+   79 : 
+   80 :   Future<void> _prefillUserData() async {
+
+================================================
+LIGNES 180 A 270
+================================================
+  180 :   }
+  181 : 
+  182 :   double _calculerMontant() {
+  183 :     final dureeMinutes = _dateFin.difference(_dateDebut).inMinutes;
+  184 :     final dureeHeures = dureeMinutes / 60;
+  185 :     final prixBase = dureeHeures * 2.50;
+  186 :     final prixCharge = _chargeSupplementaire * 0.10;
+  187 :     return prixBase + prixCharge;
+  188 :   }
+  189 : 
+  190 :   Future<void> _creerReservation() async {
+  191 :     if (!_formKey.currentState!.validate()) return;
+  192 : 
+  193 :     if (_dateFin.isBefore(_dateDebut) ||
+  194 :         _dateFin.isAtSameMomentAs(_dateDebut)) {
+  195 :       ScaffoldMessenger.of(context).showSnackBar(
+  196 :         const SnackBar(
+  197 :           content: Text('La date de fin doit Ãªtre aprÃ¨s la date de dÃ©but.'),
+  198 :         ),
+  199 :       );
+  200 :       return;
+  201 :     }
+  202 : 
+  203 :     setState(() => _isLoading = true);
+  204 : 
+  205 :     try {
+  206 :       final reservationData = {
+  207 :         'nom': _nomController.text.trim(),
+  208 :         'prenom': _prenomController.text.trim(),
+  209 :         'email': _emailController.text.trim(),
+  210 :         'telephone': _telephoneController.text.trim(),
+  211 :         'plaque': _plaqueController.text.trim().toUpperCase(),
+  212 :         'modele': _modeleController.text.trim(),
+  213 :         'charge_supplementaire': _chargeSupplementaire,
+  214 :         'date_debut': _dateDebut.toIso8601String(),
+  215 :         'date_fin': _dateFin.toIso8601String(),
+  216 :         'latitude': _currentPosition?.latitude,
+  217 :         'longitude': _currentPosition?.longitude,
+  218 :         'distance': _distanceParking,
+  219 :         'temps_trajet': _tempsTrajet,
+  220 :       };
+  221 : 
+  222 :       final response = await ApiService.post('/api/reservation', reservationData, requiresAuth: true);
+  223 : 
+  224 :       if (!mounted) return;
+  225 : 
+  226 :       final paymentResult = await Navigator.pushNamed(
+  227 :         context,
+  228 :         RouteNames.clientPayment,
+  229 :         arguments: {
+  230 :           'montant': _calculerMontant(),
+  231 :           'reservationId': response['reservation_id'] ?? 0,
+  232 :           'reservationCode': response['code_confirmation'] ?? '',
+  233 :         },
+  234 :       );
+  235 : 
+  236 :       if (!mounted) return;
+  237 : 
+  238 :       if (paymentResult == 'paid') {
+  239 :         ScaffoldMessenger.of(context).showSnackBar(
+  240 :           const SnackBar(
+  241 :             content: Text('RÃ©servation confirmÃ©e et paiement effectuÃ©.'),
+  242 :             backgroundColor: Colors.green,
+  243 :           ),
+  244 :         );
+  245 :         Navigator.pop(context);
+  246 :       } else {
+  247 :         ScaffoldMessenger.of(context).showSnackBar(
+  248 :           const SnackBar(
+  249 :             content: Text('RÃ©servation crÃ©Ã©e, paiement en attente.'),
+  250 :             backgroundColor: Colors.orange,
+  251 :           ),
+  252 :         );
+  253 :         Navigator.pop(context);
+  254 :       }
+  255 :     } catch (e) {
+  256 :       if (!mounted) return;
+  257 : 
+  258 :       ScaffoldMessenger.of(context).showSnackBar(
+  259 :         SnackBar(
+  260 :           content: Text('Erreur: $e'),
+  261 :           backgroundColor: Colors.red,
+  262 :         ),
+  263 :       );
+  264 :     } finally {
+  265 :       if (mounted) {
+  266 :         setState(() => _isLoading = false);
+  267 :       }
+  268 :     }
+  269 :   }
+  270 : 
+
+================================================
+LIGNES 510 A 575
+================================================
+  510 :               return null;
+  511 :             },
+  512 :           ),
+  513 :         ],
+  514 :       ),
+  515 :     );
+  516 :   }
+  517 : 
+  518 :   Widget _buildVehicleInfoForm(BuildContext context) {
+  519 :     final colors = context.appColors;
+  520 : 
+  521 :     return Container(
+  522 :       padding: const EdgeInsets.all(16),
+  523 :       decoration: BoxDecoration(
+  524 :         color: colors.card,
+  525 :         borderRadius: BorderRadius.circular(18),
+  526 :         border: Border.all(color: colors.border),
+  527 :       ),
+  528 :       child: Column(
+  529 :         children: [
+  530 :           CustomTextField(
+  531 :             controller: _plaqueController,
+  532 :             label: 'Plaque dâ€™immatriculation',
+  533 :             prefixIcon: Icons.badge_outlined,
+  534 :             textCapitalization: TextCapitalization.characters,
+  535 :             validator: (value) {
+  536 :               if (value == null || value.trim().isEmpty) {
+  537 :                 return 'Champ requis';
+  538 :               }
+  539 :               return null;
+  540 :             },
+  541 :           ),
+  542 :           const SizedBox(height: 12),
+  543 :           CustomTextField(
+  544 :             controller: _modeleController,
+  545 :             label: 'ModÃ¨le du vÃ©hicule',
+  546 :             prefixIcon: Icons.directions_car_outlined,
+  547 :             validator: (value) {
+  548 :               if (value == null || value.trim().isEmpty) {
+  549 :                 return 'Champ requis';
+  550 :               }
+  551 :               return null;
+  552 :             },
+  553 :           ),
+  554 :           const SizedBox(height: 12),
+  555 :           CustomTextField(
+  556 :             controller: _chargeController,
+  557 :             label: 'Charge supplÃ©mentaire (kg)',
+  558 :             prefixIcon: Icons.fitness_center_outlined,
+  559 :             keyboardType: TextInputType.number,
+  560 :             onChanged: (value) {
+  561 :               setState(() {
+  562 :                 _chargeSupplementaire = double.tryParse(value) ?? 0;
+  563 :               });
+  564 :             },
+  565 :           ),
+  566 :         ],
+  567 :       ),
+  568 :     );
+  569 :   }
+  570 : 
+  571 :   Widget _buildDateTimePicker(BuildContext context) {
+  572 :     final colors = context.appColors;
+  573 : 
+  574 :     return Container(
+  575 :       padding: const EdgeInsets.all(16),
+
+REFERENCES AUX CONTROLEURS VEHICULE
+
+  lib\presentation\screens\client\reservation\reservation_form_screen.dart:28:  final TextEditingController 
+_telephoneController = TextEditingController();
+  lib\presentation\screens\client\reservation\reservation_form_screen.dart:29:
+> lib\presentation\screens\client\reservation\reservation_form_screen.dart:30:  final TextEditingController 
+_plaqueController = TextEditingController();
+> lib\presentation\screens\client\reservation\reservation_form_screen.dart:31:  final TextEditingController 
+_modeleController = TextEditingController();
+  lib\presentation\screens\client\reservation\reservation_form_screen.dart:32:  final TextEditingController 
+_chargeController = TextEditingController();
+  lib\presentation\screens\client\reservation\reservation_form_screen.dart:33:
+  lib\presentation\screens\client\reservation\reservation_form_screen.dart:70:    _emailController.dispose();
+  lib\presentation\screens\client\reservation\reservation_form_screen.dart:71:    _telephoneController.dispose();
+> lib\presentation\screens\client\reservation\reservation_form_screen.dart:72:    _plaqueController.dispose();
+> lib\presentation\screens\client\reservation\reservation_form_screen.dart:73:    _modeleController.dispose();
+  lib\presentation\screens\client\reservation\reservation_form_screen.dart:74:    _chargeController.dispose();
+  lib\presentation\screens\client\reservation\reservation_form_screen.dart:75:    _scrollController.dispose();
+  lib\presentation\screens\client\reservation\reservation_form_screen.dart:209:        'email': 
+_emailController.text.trim(),
+  lib\presentation\screens\client\reservation\reservation_form_screen.dart:210:        'telephone': 
+_telephoneController.text.trim(),
+> lib\presentation\screens\client\reservation\reservation_form_screen.dart:211:        'plaque': 
+_plaqueController.text.trim().toUpperCase(),
+> lib\presentation\screens\client\reservation\reservation_form_screen.dart:212:        'modele': 
+_modeleController.text.trim(),
+  lib\presentation\screens\client\reservation\reservation_form_screen.dart:213:        'charge_supplementaire': 
+_chargeSupplementaire,
+  lib\presentation\screens\client\reservation\reservation_form_screen.dart:214:        'date_debut': 
+_dateDebut.toIso8601String(),
+  lib\presentation\screens\client\reservation\reservation_form_screen.dart:529:        children: [
+  lib\presentation\screens\client\reservation\reservation_form_screen.dart:530:          CustomTextField(
+> lib\presentation\screens\client\reservation\reservation_form_screen.dart:531:            controller: 
+_plaqueController,
+  lib\presentation\screens\client\reservation\reservation_form_screen.dart:532:            label: 'Plaque 
+d’immatriculation',
+  lib\presentation\screens\client\reservation\reservation_form_screen.dart:533:            prefixIcon: 
+Icons.badge_outlined,
+  lib\presentation\screens\client\reservation\reservation_form_screen.dart:542:          const SizedBox(height: 12),
+  lib\presentation\screens\client\reservation\reservation_form_screen.dart:543:          CustomTextField(
+> lib\presentation\screens\client\reservation\reservation_form_screen.dart:544:            controller: 
+_modeleController,
+  lib\presentation\screens\client\reservation\reservation_form_screen.dart:545:            label: 'Modèle du véhicule',
+  lib\presentation\screens\client\reservation\reservation_form_screen.dart:546:            prefixIcon: 
+Icons.directions_car_outlined,
+
+
+

@@ -1,0 +1,37 @@
+﻿# Secrets et configurations locales
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+server_keys/
+cert.pem
+key.pem
+local.properties
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Flutter / Dart
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# IDE et systeme
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Sauvegardes et fichiers d'audit
+_backups/
+backup*/
+**/*backup*.py
+*.bak
+*Audit*.txt
+*Extraction*.txt
